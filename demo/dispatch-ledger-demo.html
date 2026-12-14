@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Dispatch Ledger · QNX scheduling report</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ink: #111b22; --panel: #192631; --track: #243641; --line: #324651;
+  --main: #edf3f2; --muted: #a1b5bf; --cool: #70dcc7; --hot: #ffb076;
+  --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--main); background: var(--ink);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1272px; padding: 36px clamp(16px, 4vw, 54px) 44px; margin: 0 auto; }
+h1,h2,p,figure { margin: 0; }
+header { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding-bottom: 25px; }
+header h1 { font-size: clamp(39px, 6vw, 68px); line-height: .99; letter-spacing: -.069em; font-weight: 720; }
+header p { margin-top: 12px; color: var(--muted); }
+.scope { align-self: flex-start; border-left: 2px solid var(--cool); padding: 1px 0 1px 11px; color: var(--muted); font-size: .83rem; }
+.scope.synthetic { border-color: var(--hot); color: var(--hot); }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); border-block: 1px solid var(--line); margin: 0 0 25px; }
+.metric { padding: 15px 18px 17px; min-width: 0; }
+.metric:first-child { padding-left: 0; }
+.metric + .metric { border-left: 1px solid var(--line); }
+.metric small { color: var(--muted); display: block; font-size: .83rem; }
+.metric strong { display: block; margin-top: 5px; font: 650 clamp(21px, 3vw, 35px)/1.1 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metric .limit { color: var(--hot); }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0,1fr); gap: 18px; }
+.panel { background: var(--panel); border-top: 1px solid var(--line); min-width: 0; padding: 20px; }
+h2 { font-size: 1.14rem; letter-spacing: -.023em; }
+.sub { color: var(--muted); font-size: .86rem; margin-top: 5px; }
+.plot { margin-top: 18px; display: grid; gap: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+.bar { border: 1px solid transparent; padding: 4px 7px; background: transparent; text-align: left;
+  display: grid; grid-template-columns: minmax(68px, .26fr) minmax(40px,1fr) minmax(67px,.24fr);
+  gap: 9px; border-radius: 2px; align-items: center; min-height: 34px; }
+.bar:hover, .bar[aria-pressed="true"] { background: #223540; border-color: var(--line); }
+.bar-id { font: .83rem var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.bar-time { font: .79rem var(--mono); text-align: right; overflow-wrap: anywhere; }
+.rail { display: block; height: 11px; background: var(--track); position: relative; }
+.rail::before { content: ""; display: block; width: var(--filled); height: 100%; background: var(--cool); }
+.bar.over .rail::before { background: var(--hot); }
+.rail.budget::after { content: ""; position: absolute; left: var(--limit); inset-block: -3px; border-left: 1px dashed #ffe0bb; }
+.legend { margin-top: 9px; color: var(--muted); font-size: .79rem; }
+.evidence-value { font: 700 clamp(26px, 4vw, 46px)/1.2 var(--mono); letter-spacing: -.073em; margin: 9px 0 5px; }
+.evidence-value.over { color: var(--hot); }
+.trace-lines { margin: 15px 0 0; padding: 0; list-style: none; }
+.trace-lines li { display: grid; grid-template-columns: 76px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.trace-lines strong { color: var(--cool); text-transform: uppercase; font: 650 .8rem var(--mono); align-self: center; }
+.trace-lines code { display: block; font: .82rem var(--mono); overflow-wrap: anywhere; margin-top: 4px; color: var(--muted); }
+.full { margin-top: 18px; }
+.compare { display: flex; gap: 14px 30px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.compare[hidden] { display: none; }
+.compare-output { display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; margin: 0; }
+.compare-output dt { color: var(--muted); font-size: .79rem; }
+.compare-output dd { margin: 4px 0 0; font: .95rem var(--mono); }
+.compare-output .warn { color: var(--hot); }
+.paired { margin-top: 18px; }
+.paired summary { cursor: pointer; color: var(--cool); font-weight: 600; }
+.paired td, .paired th { white-space: nowrap; }
+.paired button { border-bottom: 1px dotted var(--cool); }
+.paired button[aria-pressed=true] { color: var(--main); border-color: var(--main); }
+.pair-proof { margin-top: 14px; padding: 12px 14px; border-left: 2px solid var(--cool); background: var(--ink); }
+.pair-proof .values { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,270px),1fr)); gap: 12px; }
+.pair-proof strong { display: block; margin: 8px 0 2px; color: var(--cool); font-weight: 550; }
+.pair-proof code { font: .82rem/1.55 var(--mono); overflow-wrap: anywhere; }
+#floor { margin: -9px 0 20px; color: var(--hot); }
+.table-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 13px; }
+.filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.filters label { color: var(--muted); font-size: .85rem; }
+.filters select { background: var(--ink); border: 1px solid var(--line); padding: 5px 9px; margin-left: 4px; }
+.filters input { vertical-align: middle; accent-color: var(--cool); margin-left: 0; }
+.table-scroll { margin-top: 12px; overflow: auto; max-height: 335px; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--panel); font-size: .78rem; font-weight: 550; color: var(--muted); }
+th, td { padding: 8px; border-bottom: 1px solid var(--line); }
+td { font: .9rem var(--mono); }
+tbody tr:hover, tbody tr.selected { background: #223540; }
+td button { line-height: 1.25; border: 0; background: transparent; color: var(--cool); padding: 2px; }
+td.over { color: var(--hot); }
+.coverage { margin-top: 18px; color: var(--muted); }
+.coverage summary { cursor: pointer; color: var(--main); }
+.coverage dl { display: grid; grid-template-columns: auto minmax(30px,1fr); gap: 4px 16px; margin: 12px 0 0; font-size: .86rem; }
+.coverage dd { margin: 0; font: .86rem/1.5 var(--mono); color: var(--main); }
+@media (max-width: 740px) {
+  header { align-items: flex-start; flex-direction: column; }
+  .workspace { grid-template-columns: minmax(0,1fr); }
+  .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .metric:nth-child(3) { border-left: 0; padding-left: 0; }
+  .metric:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .paired td, .paired th { font-size: .81rem; white-space: normal; overflow-wrap: anywhere; }
+  .paired td:nth-child(n+2):nth-child(-n+4), .paired th:nth-child(n+2):nth-child(-n+4) { display: none; }
+  .paired td:first-child, .paired th:first-child { width: 40%; }
+  .paired td button { min-height: 36px; }
+}
+@media (max-width: 370px) {
+  .panel { padding: 14px; }
+  .bar { gap: 5px; padding-inline: 4px; }
+  td { font-size: .78rem; }
+  td, th { padding-inline: 4px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Dispatch Ledger</h1><p>Thread dispatch latency from QNX traceprinter</p></div>
+    <p class="scope" id="scope"></p>
+  </header>
+  <section class="metrics" aria-label="Trace summary" id="metrics"></section>
+  <p id="floor" hidden></p>
+  <section class="workspace" aria-label="Latency and event evidence">
+    <figure class="panel">
+      <h2>Longest dispatch waits</h2>
+      <p class="sub">Time from a recorded ready state to the next running state.</p>
+      <div class="plot" id="plot"></div>
+      <figcaption class="legend" id="legend"></figcaption>
+    </figure>
+    <section class="panel" aria-labelledby="evidence-title">
+      <h2 id="evidence-title">Trace evidence</h2>
+      <div id="evidence" aria-live="polite"></div>
+    </section>
+  </section>
+  <section class="panel full compare" id="comparison" aria-labelledby="comparison-title" hidden>
+    <div><h2 id="comparison-title">Baseline comparison</h2><p class="sub" id="compare-scope"></p></div>
+    <dl class="compare-output" id="compare-output"></dl>
+  </section>
+  <details id="paired" class="panel paired" hidden open>
+    <summary>Thread comparisons</summary>
+    <p class="sub" id="paired-hint"></p>
+    <div class="table-scroll">
+      <table aria-label="Thread p95 changes">
+        <thead><tr><th>PID:TID</th><th>Waits before / after</th><th>Baseline p95</th><th>Candidate p95</th><th>Change</th></tr></thead>
+        <tbody id="matched"></tbody>
+      </table>
+    </div>
+    <div class="pair-proof" id="pair-proof" aria-live="polite"></div>
+  </details>
+  <section class="panel full" aria-labelledby="records-title">
+    <div class="table-head">
+      <div><h2 id="records-title">Recorded waits</h2><p class="sub" id="record-count"></p></div>
+      <div class="filters">
+        <label>Thread <select id="thread"><option value="">All</option></select></label>
+        <label id="breach-filter"><input id="breaches" type="checkbox"> Over budget</label>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table aria-label="Waits ordered longest first">
+        <thead><tr><th>Thread</th><th>Wait</th><th>CPU</th><th>Trace lines</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <details class="coverage"><summary>Capture coverage</summary><p class="sub" id="coverage-note"></p><dl id="coverage"></dl></details>
+  </section>
+</main>
+<script id="dispatch-data" type="application/json">{"schema":1,"declared_synthetic":true,"clock_hz":100000000,"units":"us","selection":null,"probe_window":null,"synchronized_cpus":false,"count":96,"p50":29.0,"p95":70.0,"p95_cycles":"7000","maximum":244.0,"budget_us":"80","breaches":3,"budget_status":"exceeded","coverage":{"threads":4,"thread_events":194,"multi_cpu_threads_skipped":1,"running_without_ready":0,"ready_replaced":0,"ready_interrupted":0,"ready_at_end":0,"malformed_thread_rows":0},"waits":[{"pid":408,"tid":2,"wait":244.0,"cycles":"24400","ready_cycle":"0x1000423920","run_cycle":"0x1000429870","ready_line":192,"run_line":195,"ready_cpu":0,"run_cpu":0,"over_budget":true},{"pid":408,"tid":2,"wait":187.0,"cycles":"18700","ready_cycle":"0x10002896a0","run_cycle":"0x100028dfac","ready_line":120,"run_line":123,"ready_cpu":0,"run_cpu":0,"over_budget":true},{"pid":408,"tid":2,"wait":128.0,"cycles":"12800","ready_cycle":"0x1000111700","run_cycle":"0x1000114900","ready_line":54,"run_line":57,"ready_cpu":0,"run_cpu":0,"over_budget":true},{"pid":408,"tid":5,"wait":72.0,"cycles":"7200","ready_cycle":"0x10002907e8","run_cycle":"0x1000292408","ready_line":124,"run_line":125,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":70.0,"cycles":"7000","ready_cycle":"0x1000207c68","run_cycle":"0x10002097c0","ready_line":100,"run_line":101,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":68.0,"cycles":"6800","ready_cycle":"0x100017f0e8","run_cycle":"0x1000180b78","ready_line":76,"run_line":77,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":67.0,"cycles":"6700","ready_cycle":"0x1000408788","run_cycle":"0x100040a1b4","ready_line":190,"run_line":191,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":66.0,"cycles":"6600","ready_cycle":"0x10000f6568","run_cycle":"0x10000f7f30","ready_line":52,"run_line":53,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":65.0,"cycles":"6500","ready_cycle":"0x100037fc08","run_cycle":"0x100038156c","ready_line":166,"run_line":167,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":64.0,"cycles":"6400","ready_cycle":"0x100006d9e8","run_cycle":"0x100006f2e8","ready_line":28,"run_line":29,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":63.0,"cycles":"6300","ready_cycle":"0x10002f7088","run_cycle":"0x10002f8924","ready_line":142,"run_line":143,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":61.0,"cycles":"6100","ready_cycle":"0x100026e508","run_cycle":"0x100026fcdc","ready_line":118,"run_line":119,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":59.0,"cycles":"5900","ready_cycle":"0x10001e5988","run_cycle":"0x10001e7094","ready_line":94,"run_line":95,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":57.0,"cycles":"5700","ready_cycle":"0x100015ce08","run_cycle":"0x100015e44c","ready_line":70,"run_line":71,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":56.0,"cycles":"5600","ready_cycle":"0x10003e64a8","run_cycle":"0x10003e7a88","ready_line":184,"run_line":185,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":55.0,"cycles":"5500","ready_cycle":"0x10000d4288","run_cycle":"0x10000d5804","ready_line":46,"run_line":47,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":54.0,"cycles":"5400","ready_cycle":"0x100035d928","run_cycle":"0x100035ee40","ready_line":160,"run_line":161,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":53.0,"cycles":"5300","ready_cycle":"0x100004b708","run_cycle":"0x100004cbbc","ready_line":22,"run_line":23,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":52.0,"cycles":"5200","ready_cycle":"0x10002d4da8","run_cycle":"0x10002d61f8","ready_line":136,"run_line":137,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":50.0,"cycles":"5000","ready_cycle":"0x100024c228","run_cycle":"0x100024d5b0","ready_line":112,"run_line":113,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":48.0,"cycles":"4800","ready_cycle":"0x10001c36a8","run_cycle":"0x10001c4968","ready_line":88,"run_line":89,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":46.0,"cycles":"4600","ready_cycle":"0x100013ab28","run_cycle":"0x100013bd20","ready_line":64,"run_line":65,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":45.0,"cycles":"4500","ready_cycle":"0x10003c41c8","run_cycle":"0x10003c535c","ready_line":178,"run_line":179,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":44.0,"cycles":"4400","ready_cycle":"0x10000b1fa8","run_cycle":"0x10000b30d8","ready_line":40,"run_line":41,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":43.0,"cycles":"4300","ready_cycle":"0x100033b648","run_cycle":"0x100033c714","ready_line":154,"run_line":155,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":42.0,"cycles":"4200","ready_cycle":"0x1000029428","run_cycle":"0x100002a490","ready_line":16,"run_line":17,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":41.0,"cycles":"4100","ready_cycle":"0x10002b2ac8","run_cycle":"0x10002b3acc","ready_line":130,"run_line":131,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":39.0,"cycles":"3900","ready_cycle":"0x10001be888","run_cycle":"0x10001bf7c4","ready_line":86,"run_line":87,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":5,"wait":39.0,"cycles":"3900","ready_cycle":"0x1000229f48","run_cycle":"0x100022ae84","ready_line":106,"run_line":107,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":38.0,"cycles":"3800","ready_cycle":"0x1000068bc8","run_cycle":"0x1000069aa0","ready_line":26,"run_line":27,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":38.0,"cycles":"3800","ready_cycle":"0x100037ade8","run_cycle":"0x100037bcc0","ready_line":164,"run_line":165,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":5,"wait":37.0,"cycles":"3700","ready_cycle":"0x10001a13c8","run_cycle":"0x10001a223c","ready_line":82,"run_line":83,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":37.0,"cycles":"3700","ready_cycle":"0x1000225128","run_cycle":"0x1000225f9c","ready_line":104,"run_line":105,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":36.0,"cycles":"3600","ready_cycle":"0x10000cf468","run_cycle":"0x10000d0278","ready_line":44,"run_line":45,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":36.0,"cycles":"3600","ready_cycle":"0x10003e1688","run_cycle":"0x10003e2498","ready_line":182,"run_line":183,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":5,"wait":36.0,"cycles":"3600","ready_cycle":"0x100042aa68","run_cycle":"0x100042b878","ready_line":196,"run_line":197,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":35.0,"cycles":"3500","ready_cycle":"0x1000118848","run_cycle":"0x10001195f4","ready_line":58,"run_line":59,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":35.0,"cycles":"3500","ready_cycle":"0x100028b9c8","run_cycle":"0x100028c774","ready_line":121,"run_line":122,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":34.0,"cycles":"3400","ready_cycle":"0x1000135d08","run_cycle":"0x1000136a50","ready_line":62,"run_line":63,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":5,"wait":34.0,"cycles":"3400","ready_cycle":"0x10003a1ee8","run_cycle":"0x10003a2c30","ready_line":172,"run_line":173,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":33.0,"cycles":"3300","ready_cycle":"0x100008fcc8","run_cycle":"0x10000909ac","ready_line":34,"run_line":35,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":33.0,"cycles":"3300","ready_cycle":"0x10002f2268","run_cycle":"0x10002f2f4c","ready_line":140,"run_line":141,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":32.0,"cycles":"3200","ready_cycle":"0x100019c5a8","run_cycle":"0x100019d228","ready_line":80,"run_line":81,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":5,"wait":32.0,"cycles":"3200","ready_cycle":"0x1000319368","run_cycle":"0x1000319fe8","ready_line":148,"run_line":149,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":5,"wait":31.0,"cycles":"3100","ready_cycle":"0x1000007148","run_cycle":"0x1000007d64","ready_line":10,"run_line":11,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":31.0,"cycles":"3100","ready_cycle":"0x10000468e8","run_cycle":"0x1000047504","ready_line":20,"run_line":21,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":31.0,"cycles":"3100","ready_cycle":"0x1000358b08","run_cycle":"0x1000359724","ready_line":158,"run_line":159,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":30.0,"cycles":"3000","ready_cycle":"0x1000202e48","run_cycle":"0x1000203a00","ready_line":98,"run_line":99,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":29.0,"cycles":"2900","ready_cycle":"0x10000ad188","run_cycle":"0x10000adcdc","ready_line":38,"run_line":39,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":29.0,"cycles":"2900","ready_cycle":"0x10003bf3a8","run_cycle":"0x10003bfefc","ready_line":176,"run_line":177,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":28.0,"cycles":"2800","ready_cycle":"0x10002696e8","run_cycle":"0x100026a1d8","ready_line":116,"run_line":117,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":27.0,"cycles":"2700","ready_cycle":"0x1000113a28","run_cycle":"0x10001144b4","ready_line":55,"run_line":56,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":27.0,"cycles":"2700","ready_cycle":"0x1000425c48","run_cycle":"0x10004266d4","ready_line":193,"run_line":194,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10000445c0","run_cycle":"0x1000044fe8","ready_line":18,"run_line":19,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10000aae60","run_cycle":"0x10000ab888","ready_line":36,"run_line":37,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x1000177fa0","run_cycle":"0x10001789c8","ready_line":72,"run_line":73,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10001de840","run_cycle":"0x10001df268","ready_line":90,"run_line":91,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10002450e0","run_cycle":"0x1000245b08","ready_line":108,"run_line":109,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10002ab980","run_cycle":"0x10002ac3a8","ready_line":126,"run_line":127,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":26.0,"cycles":"2600","ready_cycle":"0x10002cff88","run_cycle":"0x10002d09b0","ready_line":134,"run_line":135,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x1000312220","run_cycle":"0x1000312c48","ready_line":144,"run_line":145,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x1000378ac0","run_cycle":"0x10003794e8","ready_line":162,"run_line":163,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":26.0,"cycles":"2600","ready_cycle":"0x10003df360","run_cycle":"0x10003dfd88","ready_line":180,"run_line":181,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":25.0,"cycles":"2500","ready_cycle":"0x100017a2c8","run_cycle":"0x100017ac8c","ready_line":74,"run_line":75,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":24.0,"cycles":"2400","ready_cycle":"0x1000024608","run_cycle":"0x1000024f68","ready_line":14,"run_line":15,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":24.0,"cycles":"2400","ready_cycle":"0x1000336828","run_cycle":"0x1000337188","ready_line":152,"run_line":153,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":23.0,"cycles":"2300","ready_cycle":"0x10001e0b68","run_cycle":"0x10001e1464","ready_line":92,"run_line":93,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":22.0,"cycles":"2200","ready_cycle":"0x100008aea8","run_cycle":"0x100008b740","ready_line":32,"run_line":33,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":22.0,"cycles":"2200","ready_cycle":"0x100039d0c8","run_cycle":"0x100039d960","ready_line":170,"run_line":171,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":21.0,"cycles":"2100","ready_cycle":"0x1000247408","run_cycle":"0x1000247c3c","ready_line":110,"run_line":111,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":20.0,"cycles":"2000","ready_cycle":"0x10000f1748","run_cycle":"0x10000f1f18","ready_line":50,"run_line":51,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":20.0,"cycles":"2000","ready_cycle":"0x1000403968","run_cycle":"0x1000404138","ready_line":188,"run_line":189,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10000222e0","run_cycle":"0x1000022a4c","ready_line":12,"run_line":13,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x1000088b80","run_cycle":"0x10000892ec","ready_line":30,"run_line":31,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10000ef420","run_cycle":"0x10000efb8c","ready_line":48,"run_line":49,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x1000155cc0","run_cycle":"0x100015642c","ready_line":66,"run_line":67,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10001bc560","run_cycle":"0x10001bcccc","ready_line":84,"run_line":85,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x1000222e00","run_cycle":"0x100022356c","ready_line":102,"run_line":103,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":19.0,"cycles":"1900","ready_cycle":"0x10002adca8","run_cycle":"0x10002ae414","ready_line":128,"run_line":129,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10002eff40","run_cycle":"0x10002f06ac","ready_line":138,"run_line":139,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10003567e0","run_cycle":"0x1000356f4c","ready_line":156,"run_line":157,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":19.0,"cycles":"1900","ready_cycle":"0x10003bd080","run_cycle":"0x10003bd7ec","ready_line":174,"run_line":175,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":615,"tid":1,"wait":18.0,"cycles":"1800","ready_cycle":"0x1000157fe8","run_cycle":"0x10001586f0","ready_line":68,"run_line":69,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":17.0,"cycles":"1700","ready_cycle":"0x1000002328","run_cycle":"0x10000029cc","ready_line":8,"run_line":9,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":615,"tid":1,"wait":17.0,"cycles":"1700","ready_cycle":"0x1000314548","run_cycle":"0x1000314bec","ready_line":146,"run_line":147,"ready_cpu":1,"run_cpu":1,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x1000000000","run_cycle":"0x10000004b0","ready_line":4,"run_line":6,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x10000668a0","run_cycle":"0x1000066d50","ready_line":24,"run_line":25,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x10000cd140","run_cycle":"0x10000cd5f0","ready_line":42,"run_line":43,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x10001339e0","run_cycle":"0x1000133e90","ready_line":60,"run_line":61,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x100019a280","run_cycle":"0x100019a730","ready_line":78,"run_line":79,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x1000200b20","run_cycle":"0x1000200fd0","ready_line":96,"run_line":97,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x10002673c0","run_cycle":"0x1000267870","ready_line":114,"run_line":115,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x10002cdc60","run_cycle":"0x10002ce110","ready_line":132,"run_line":133,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x1000334500","run_cycle":"0x10003349b0","ready_line":150,"run_line":151,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x100039ada0","run_cycle":"0x100039b250","ready_line":168,"run_line":169,"ready_cpu":0,"run_cpu":0,"over_budget":false},{"pid":408,"tid":2,"wait":12.0,"cycles":"1200","ready_cycle":"0x1000401640","run_cycle":"0x1000401af0","ready_line":186,"run_line":187,"ready_cpu":0,"run_cpu":0,"over_budget":false}],"comparison":{"baseline_selection":null,"baseline_probe_window":null,"baseline_count":96,"baseline_synthetic":true,"baseline_p95_us":66.0,"candidate_p95_us":70.0,"delta_us":4.0,"max_regression_us":"1","status":"regression"}}</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("dispatch-data").textContent);
+const byId = id => document.getElementById(id);
+const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+const unit = data.units === "us" ? "µs" : "cycles";
+const format = (value, valueUnit = unit) => value == null ? "—" : fmt.format(value) + " " + valueUnit;
+const ident = row => row.pid + ":" + row.tid;
+const cutoff = data.budget_us == null ? null : Number(data.budget_us);
+const probeLabel = range => range
+  ? range.scenario + " probe · trace lines " + range.begin.line + "–" + range.end.line : "";
+let selected = null;
+
+function elt(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function eventLine(label, line, cpu, cycle) {
+  const item = elt("li");
+  const evidence = elt("div", "", "Line " + line + " · CPU " + cpu);
+  evidence.append(elt("code", "", cycle));
+  item.append(elt("strong", "", label), evidence);
+  return item;
+}
+
+function select(row) {
+  selected = row;
+  const proof = byId("evidence");
+  if (row == null) {
+    proof.replaceChildren(elt("p", "sub", "No complete waits match the current filters."));
+    return;
+  }
+  const events = elt("ol", "trace-lines");
+  events.append(eventLine("Ready", row.ready_line, row.ready_cpu, row.ready_cycle),
+    eventLine("Running", row.run_line, row.run_cpu, row.run_cycle));
+  const duration = unit === "cycles" ? format(BigInt(row.cycles)) : format(row.wait);
+  const relativeToBudget = row.over_budget && Number.isFinite(cutoff)
+    ? " · " + format(row.wait - cutoff) + " above budget" : "";
+  proof.replaceChildren(
+    elt("p", row.over_budget ? "evidence-value over" : "evidence-value", duration),
+    elt("p", "sub", "PID:TID " + ident(row) + " · " + fmt.format(BigInt(row.cycles)) + " cycles" + relativeToBudget),
+    events
+  );
+  document.querySelectorAll("[data-sample]").forEach(node => {
+    const active = Number(node.dataset.sample) === row.ready_line;
+    if (node.tagName === "BUTTON") node.setAttribute("aria-pressed", String(active));
+    else node.classList.toggle("selected", active);
+  });
+}
+
+function redraw() {
+  const thread = byId("thread").value;
+  const exceededOnly = byId("breaches").checked;
+  const samples = data.waits.filter(row => (!thread || ident(row) === thread) && (!exceededOnly || row.over_budget));
+  byId("record-count").textContent = samples.length + " shown · " + fmt.format(data.count) + " measured in the analysed scope";
+  byId("legend").textContent = cutoff != null && Number.isFinite(cutoff)
+    ? "Dashed marker: " + format(cutoff) + " budget" : "Bars are scaled to the longest wait shown.";
+  const max = Math.max(1, ...samples.slice(0, 1).map(row => row.wait), Number.isFinite(cutoff) ? cutoff : 0);
+  const bars = samples.slice(0, 8).map(row => {
+    const control = elt("button", row.over_budget ? "bar over" : "bar");
+    control.type = "button";
+    control.dataset.sample = row.ready_line;
+    control.setAttribute("aria-label", ident(row) + ", " + format(row.wait) + ", ready at line " + row.ready_line);
+    const rail = elt("span", cutoff != null && Number.isFinite(cutoff) ? "rail budget" : "rail");
+    rail.style.setProperty("--filled", row.wait / max * 100 + "%");
+    rail.style.setProperty("--limit", cutoff / max * 100 + "%");
+    control.append(elt("span", "bar-id", ident(row)), rail, elt("span", "bar-time", format(row.wait)));
+    control.addEventListener("click", () => select(row));
+    return control;
+  });
+  byId("plot").replaceChildren(...bars);
+  const records = document.createDocumentFragment();
+  for (const row of samples) {
+    const record = elt("tr");
+    record.dataset.sample = row.ready_line;
+    const target = elt("button", "", ident(row));
+    target.type = "button";
+    target.setAttribute("aria-label", "Inspect " + ident(row) + ", ready at line " + row.ready_line);
+    target.addEventListener("click", () => select(row));
+    const key = elt("td");
+    key.append(target);
+    record.append(key, elt("td", row.over_budget ? "over" : "", format(row.wait)),
+      elt("td", "", row.ready_cpu === row.run_cpu ? row.run_cpu : row.ready_cpu + " → " + row.run_cpu),
+      elt("td", "", row.ready_line + " → " + row.run_line));
+    records.append(record);
+  }
+  byId("rows").replaceChildren(records);
+  select(samples.includes(selected) ? selected : samples[0] ?? null);
+}
+
+const status = {
+  exceeded: data.breaches + " over " + format(cutoff),
+  within_observed_budget: "Within " + format(cutoff),
+  indeterminate: "Indeterminate",
+  no_budget: "—",
+}[data.budget_status];
+const scope = byId("scope");
+if (data.sample_requirement && !data.sample_requirement.met) {
+  byId("floor").hidden = false;
+  byId("floor").textContent = "Insufficient coverage. Each capture needs at least "
+    + fmt.format(data.sample_requirement.minimum) + " complete waits for this check.";
+}
+scope.textContent = data.declared_synthetic ? "Synthetic demonstration" : "Local trace export";
+scope.classList.toggle("synthetic", data.declared_synthetic);
+for (const [title, text, style] of [
+  ["Measured waits", fmt.format(data.count)], ["95th percentile", format(data.p95)],
+  ["Longest wait", format(data.maximum)], ["Observed budget", status, data.budget_status === "exceeded" ? "limit" : ""],
+]) {
+  const metric = elt("div", "metric");
+  metric.append(elt("small", "", title), elt("strong", style, text));
+  byId("metrics").append(metric);
+}
+if (data.comparison) {
+  const c = data.comparison;
+  const max = c.max_regression_us == null ? null : Number(c.max_regression_us);
+  const labels = {
+    measured: "Measured", within_p95_limit: "Within " + format(max, "µs") + " limit",
+    regression: "Over " + format(max, "µs") + " limit", indeterminate: "Indeterminate",
+  };
+  const delta = c.delta_us == null ? "—" : (c.delta_us > 0 ? "+" : "") + format(c.delta_us, "µs");
+  const scopeLabel = (selection, range) => (selection ? selection.join(":") : "all included threads")
+    + (range ? " · " + probeLabel(range) : "");
+  byId("compare-scope").textContent = "Baseline " + scopeLabel(c.baseline_selection, c.baseline_probe_window)
+    + " · " + fmt.format(c.baseline_count) + " waits. Candidate " + scopeLabel(data.selection, data.probe_window)
+    + " · " + fmt.format(data.count) + " waits."
+    + (c.baseline_synthetic ? " Baseline is synthetic." : "");
+  for (const [label, value, warning] of [
+    ["Baseline p95", format(c.baseline_p95_us, "µs")], ["Candidate p95", format(c.candidate_p95_us, "µs")],
+    ["Change", delta, c.delta_us > 0],
+    ["Comparison", labels[c.status], c.status === "regression"],
+  ]) {
+    const measure = elt("div");
+    measure.append(elt("dt", "", label), elt("dd", warning ? "warn" : "", value));
+    byId("compare-output").append(measure);
+  }
+  byId("comparison").hidden = false;
+  if (c.threads) {
+    const labels = {
+      clock_scope: "Multiple CPU clocks", no_pairs: "No complete pairs", malformed: "Unparsed rows",
+      too_few: "Too few waits", uncalibrated: "Missing clock rate",
+      baseline_only: "Baseline only", candidate_only: "Candidate only"
+    };
+    const minimum = data.sample_requirement?.minimum ?? 1;
+    byId("paired-hint").textContent = "Select a thread to inspect both traces. Check that the IDs belong to the same workload. Each side needs at least " + fmt.format(minimum) + (minimum === 1 ? " wait." : " waits.");
+    const show = (item, active) => {
+      const title = elt("p", "", "Thread " + ident(item) + " · " + (labels[item.status] ?? "p95 evidence"));
+      const values = elt("div", "values");
+      for (const [name, sample] of [["Baseline", item.baseline], ["Candidate", item.candidate]]) {
+        const column = elt("div");
+        const detail = !sample ? "Thread absent" : sample.reason ? labels[sample.reason]
+          : "Ready line " + sample.ready_line + " (CPU " + sample.ready_cpu + ") → Running line "
+            + sample.run_line + " (CPU " + sample.run_cpu + ") · " + fmt.format(BigInt(sample.p95_cycles)) + " cycles";
+        const stats = sample?.p95_us == null ? "" : " · " + format(sample.p95_us, "µs") + " · " + fmt.format(sample.count) + " waits";
+        column.append(elt("strong", "", name + stats), elt("code", "", detail));
+        values.append(column);
+      }
+      byId("pair-proof").replaceChildren(title, values);
+      for (const button of byId("matched").querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button === active));
+        button.closest("tr").classList.toggle("selected", button === active);
+      }
+    };
+    for (const item of c.threads) {
+      const row = elt("tr");
+      const cell = elt("td");
+      const button = elt("button", "", ident(item));
+      button.type = "button";
+      button.setAttribute("aria-label", "Compare thread " + ident(item));
+      button.addEventListener("click", () => show(item, button));
+      cell.append(button);
+      row.append(cell, elt("td", "", [item.baseline,item.candidate].map(s => s ? fmt.format(s.count) : "—").join(" / ")),
+        elt("td", "", format(item.baseline?.p95_us, "µs")), elt("td", "", format(item.candidate?.p95_us, "µs")),
+        elt("td", item.delta_us > 0 ? "over" : "", labels[item.status] ?? ((item.delta_us > 0 ? "+" : "") + format(item.delta_us, "µs"))));
+      byId("matched").append(row);
+    }
+    byId("paired").hidden = false;
+    const first = byId("matched").querySelector("button");
+    if (first) show(c.threads[0], first);
+    else byId("pair-proof").textContent = "No matching thread evidence is available.";
+  }
+}
+const notes = {
+  threads: "Threads in analysis", thread_events: "Thread events",
+  multi_cpu_threads_skipped: "Threads skipped across CPU clocks",
+  running_without_ready: "Running without a matching ready",
+  ready_replaced: "Ready superseded by a later ready",
+  ready_interrupted: "Ready interrupted by another state",
+  ready_at_end: "Ready without a later running state",
+  malformed_thread_rows: "Unparsed thread rows",
+};
+byId("coverage-note").textContent = (data.clock_hz ? fmt.format(data.clock_hz) + " cycles/sec. " : "No clock calibration. ")
+  + (data.synchronized_cpus ? "Cross-CPU intervals enabled." : "Threads observed on more than one CPU are excluded.")
+  + (data.probe_window ? " " + probeLabel(data.probe_window) + "." : " The summary covers measured intervals in this export.");
+if (data.probe_window) notes.outside_probe_window = "Selected thread events outside the probe window";
+for (const [key, name] of Object.entries(notes)) {
+  byId("coverage").append(elt("dt", "", name), elt("dd", "", fmt.format(data.coverage[key])));
+}
+for (const name of [...new Set(data.waits.map(ident))].sort()) {
+  const option = elt("option", "", name);
+  option.value = name;
+  byId("thread").append(option);
+}
+byId("breach-filter").hidden = cutoff == null;
+byId("thread").addEventListener("change", redraw);
+byId("breaches").addEventListener("change", redraw);
+redraw();
+</script>
+</body>
+</html>
